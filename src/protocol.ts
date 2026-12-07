@@ -1,4 +1,4 @@
-// Wire format shared by the browser client and the local server.
+// Communication format shared by the browser client and the local server.
 //
 // Client -> server: one of the operations in ClientOp, JSON-encoded.
 // Server -> client: a StateMessage (full snapshot), JSON-encoded.
@@ -22,8 +22,8 @@ export type ClientOp =
   | { op: "reset" }
   | { op: "setN"; n: number };
 
-// Server -> client. `revision` is monotonically increasing; `cells` is the
-// full set of placed cubes as [x, y, z] triples.
+// Server -> client. `revision` increments.
+// `cells` is the full set of placed cubes as [x, y, z] triples.
 export interface StateMessage {
   type: "state";
   revision: number;
@@ -36,8 +36,9 @@ export type ServerMessage = StateMessage;
 const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null;
 
-// Narrow an unknown to a finite number; NaN is rejected (it is not an integer).
-const asNumber = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
+// Narrow an unknown to a finite number to prevent NaN (it is not an integer).
+const asNumber = (v: unknown): v is number =>
+  typeof v === "number" && Number.isFinite(v);
 
 // Parse and validate an incoming client operation. Returns null for anything
 // malformed, so the caller can drop it without throwing.
@@ -56,7 +57,8 @@ export function parseOp(value: unknown): ClientOp | null {
       const y = cell[1];
       const z = cell[2];
       if (!asNumber(x) || !asNumber(y) || !asNumber(z)) return null;
-      if (!Number.isInteger(x) || !Number.isInteger(y) || !Number.isInteger(z)) return null;
+      if (!Number.isInteger(x) || !Number.isInteger(y) || !Number.isInteger(z))
+        return null;
       if (x < 0 || y < 0 || z < 0) return null;
       return { op: value.op, cell: [x, y, z] };
     }
@@ -87,7 +89,8 @@ export function parseState(value: unknown): StateMessage | null {
   const n = value.n;
   const cells = value.cells;
   if (type !== "state") return null;
-  if (!asNumber(revision) || !Number.isInteger(revision) || revision < 0) return null;
+  if (!asNumber(revision) || !Number.isInteger(revision) || revision < 0)
+    return null;
   if (!asNumber(n) || !Number.isInteger(n) || n < 1) return null;
   if (!Array.isArray(cells)) return null;
   for (const c of cells) {
@@ -96,13 +99,16 @@ export function parseState(value: unknown): StateMessage | null {
     const y = c[1];
     const z = c[2];
     if (!asNumber(x) || !asNumber(y) || !asNumber(z)) return null;
-    if (!Number.isInteger(x) || !Number.isInteger(y) || !Number.isInteger(z)) return null;
+    if (!Number.isInteger(x) || !Number.isInteger(y) || !Number.isInteger(z))
+      return null;
   }
   return { type, revision, n, cells };
 }
 
 // Enumerate the placed cells of a lattice as [x, y, z] triples, in index order.
-export function cellsFromLattice(lattice: LatticeLike): [number, number, number][] {
+export function cellsFromLattice(
+  lattice: LatticeLike,
+): [number, number, number][] {
   const cells: [number, number, number][] = [];
   const { N } = lattice;
   for (let i = 0; i < N * N * N; i++) {
@@ -118,7 +124,10 @@ export function cellsFromLattice(lattice: LatticeLike): [number, number, number]
 // lattice MUST already be the right size: if msg.n differs from lattice.N the
 // caller must rebuild the lattice first, then call this. Out-of-bounds
 // coordinates are skipped rather than throwing.
-export function applyStateToLattice(lattice: LatticeLike, msg: StateMessage): void {
+export function applyStateToLattice(
+  lattice: LatticeLike,
+  msg: StateMessage,
+): void {
   const occupied = lattice.occupied;
   occupied.fill(0);
   for (const [x, y, z] of msg.cells) {

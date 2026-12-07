@@ -5,7 +5,7 @@ import { unproject } from "./projection.ts";
 
 export interface Ray {
   readonly origin: Float64Array; // [x, y, z]
-  readonly dir: Float64Array;    // [x, y, z]
+  readonly dir: Float64Array; // [x, y, z]
 }
 
 export interface PickList {
@@ -35,7 +35,10 @@ function inBounds(gx: number, gy: number, gz: number, N: number): boolean {
 
 // Compute the intersection of the ray with the axis-aligned box [0, N)^3.
 // Returns the entry point and the first cell inside the box, or null if no intersection.
-function computeEntry(ray: Ray, N: number): { point: Float64Array; cell: [number, number, number]; } | null {
+function computeEntry(
+  ray: Ray,
+  N: number,
+): { point: Float64Array; cell: [number, number, number] } | null {
   const origin = ray.origin;
   const dir = ray.dir;
   let tEnter = -Infinity;
@@ -89,7 +92,7 @@ function computeEntry(ray: Ray, N: number): { point: Float64Array; cell: [number
 
 // Build an object-space ray from the camera through the cursor.
 // Delegates to unproject (src/projection.ts) so the pick ray is always the exact
-// inverse of project; keeping a single source of truth avoids two divergent implementations.
+// inverse of project. Less confusion this way.
 // The camera is positioned at cube center (N/2, N/2, N/2) offset by -f along the view axis,
 // so the ray passes through the cube center when the cursor is at screen center.
 export function buildRay(
@@ -99,7 +102,10 @@ export function buildRay(
   f: number,
   rotation: Float64Array,
   N: number,
-  out: { origin: Float64Array; dir: Float64Array } = { origin: SCRATCH_RAY_ORIGIN, dir: SCRATCH_RAY_DIR }
+  out: { origin: Float64Array; dir: Float64Array } = {
+    origin: SCRATCH_RAY_ORIGIN,
+    dir: SCRATCH_RAY_DIR,
+  },
 ): Ray {
   unproject(cursorScreen, center, scale, f, rotation, N, out.origin, out.dir);
   return out as Ray;
@@ -114,7 +120,9 @@ export function createPickList(ray: Ray, N: number): PickList {
   }
 
   const { point, cell } = entry;
-  let gx = cell[0]!, gy = cell[1]!, gz = cell[2]!;
+  let gx = cell[0]!,
+    gy = cell[1]!,
+    gz = cell[2]!;
   const dir = ray.dir;
 
   // Compute initial tMax and tDelta for each axis.
@@ -153,9 +161,13 @@ export function createPickList(ray: Ray, N: number): PickList {
     // Step to next cell along that axis.
     const d = dir[axis]!;
     if (d > 0) {
-      if (axis === 0) gx++; else if (axis === 1) gy++; else gz++;
+      if (axis === 0) gx++;
+      else if (axis === 1) gy++;
+      else gz++;
     } else if (d < 0) {
-      if (axis === 0) gx--; else if (axis === 1) gy--; else gz--;
+      if (axis === 0) gx--;
+      else if (axis === 1) gy--;
+      else gz--;
     }
     tMax[axis] = tMax[axis]! + tDelta[axis]!;
   }
@@ -178,8 +190,14 @@ export function resetDepthIndex(pick: PickList): void {
   pick.depthIndex = 0;
 }
 
-export function getPickedCell(pick: PickList): { gx: number; gy: number; gz: number } | null {
+export function getPickedCell(
+  pick: PickList,
+): { gx: number; gy: number; gz: number } | null {
   if (pick.count === 0) return null;
   const i = pick.depthIndex * 3;
-  return { gx: pick.cells[i + 0]!, gy: pick.cells[i + 1]!, gz: pick.cells[i + 2]! };
+  return {
+    gx: pick.cells[i + 0]!,
+    gy: pick.cells[i + 1]!,
+    gz: pick.cells[i + 2]!,
+  };
 }

@@ -1,11 +1,30 @@
 import { createLattice } from "./interface/lattice.ts";
-import { buildRotation, project, unproject, fitScale, clampFocal } from "./projection.ts";
-import { buildRay, createPickList, setDepthIndex, resetDepthIndex, getPickedCell } from "./pick.ts";
+import {
+  buildRotation,
+  project,
+  unproject,
+  fitScale,
+  clampFocal,
+} from "./projection.ts";
+import {
+  buildRay,
+  createPickList,
+  setDepthIndex,
+  resetDepthIndex,
+  getPickedCell,
+} from "./pick.ts";
 import type { PickList } from "./pick.ts";
 import { render, isPointInNearPolygon } from "./render.ts";
 import { updateDebugOverlay } from "./debug.ts";
-import { createOrbitState, beginOrbit, updateOrbit } from "./interface/orbit.ts";
-import { sanitizeCoordinateInput, resolveTypedCell } from "./interface/coordinate-input.ts";
+import {
+  createOrbitState,
+  beginOrbit,
+  updateOrbit,
+} from "./interface/orbit.ts";
+import {
+  sanitizeCoordinateInput,
+  resolveTypedCell,
+} from "./interface/coordinate-input.ts";
 import { createStateClient, type StateClient } from "./client.ts";
 import { applyStateToLattice, type StateMessage } from "./protocol.ts";
 
@@ -16,8 +35,12 @@ const config = (() => {
     N: Math.max(1, Number(params.get("n")) || 16),
     focal: Math.max(1, Number(params.get("focal")) || 24),
     spin: Math.min(0.25, Math.max(0.001, Number(params.get("spin")) || 0.02)),
-    debug: params.has("debug") ? !(params.get("debug")?.startsWith("0") ?? false) : false,
-    orbitOnDrag: !params.has("orbitOnDrag") || !(params.get("orbitOnDrag")?.startsWith("0") ?? false),
+    debug: params.has("debug")
+      ? !(params.get("debug")?.startsWith("0") ?? false)
+      : false,
+    orbitOnDrag:
+      !params.has("orbitOnDrag") ||
+      !(params.get("orbitOnDrag")?.startsWith("0") ?? false),
     // Local server to sync placed cubes against. `?server=` overrides the URL,
     // `?server=off` (or `0`) disables the connection entirely.
     server: (() => {
@@ -36,19 +59,28 @@ const config = (() => {
 const canvas = document.getElementById("cube") as HTMLCanvasElement | null;
 const ctx = canvas?.getContext("2d") ?? null;
 const crosshair = document.getElementById("crosshair") as HTMLDivElement;
-const candidateDisplay = document.getElementById("candidate-display") as HTMLDivElement;
+const candidateDisplay = document.getElementById(
+  "candidate-display",
+) as HTMLDivElement;
 const overlay = document.createElement("div") as HTMLDivElement;
-overlay.style.cssText = "position:absolute;top:10px;right:10px;background:rgba(0,0,0,0.6);color:#ffb000;padding:4px 6px;font:10px monospace;pointer-events:none;user-select:none;";
+overlay.style.cssText =
+  "position:absolute;top:10px;right:10px;background:rgba(0,0,0,0.6);color:#ffb000;padding:4px 6px;font:10px monospace;pointer-events:none;user-select:none;";
 overlay.hidden = !config.debug;
 document.body.appendChild(overlay);
 
 // UI controls
 const nSlider = document.getElementById("n") as HTMLInputElement;
-const nValueDisplay = document.getElementById("n-value-display") as HTMLSpanElement;
+const nValueDisplay = document.getElementById(
+  "n-value-display",
+) as HTMLSpanElement;
 const focalSlider = document.getElementById("focal") as HTMLInputElement;
-const focalValueDisplay = document.getElementById("focal-value-display") as HTMLSpanElement;
+const focalValueDisplay = document.getElementById(
+  "focal-value-display",
+) as HTMLSpanElement;
 const spinSlider = document.getElementById("spin") as HTMLInputElement;
-const spinValueDisplay = document.getElementById("spin-value-display") as HTMLSpanElement;
+const spinValueDisplay = document.getElementById(
+  "spin-value-display",
+) as HTMLSpanElement;
 const debugCheckbox = document.getElementById("debug") as HTMLInputElement;
 const resetButton = document.getElementById("reset") as HTMLButtonElement;
 
@@ -70,22 +102,27 @@ let f = clampFocal(config.focal, lattice.N);
 let projectionCenter: Float64Array = new Float64Array([0, 0]);
 let scale = computeScale();
 let rotation: Float64Array = new Float64Array(9);
-let yaw = 0, pitch = 0, roll = 0;
+let yaw = 0,
+  pitch = 0,
+  roll = 0;
 let pickList: PickList | null = null;
-let cursorX = 0, cursorY = 0;
+let cursorX = 0,
+  cursorY = 0;
 const orbit = createOrbitState();
 // Wheel deltas accumulate until they reach ~3 mouse ticks before a single depth step.
 const WHEEL_STEP_THRESHOLD = 50; // ~1/2 ticks x 100 device px/tick
 let wheelAccumulator = 0;
 // True while a candidate preview is drawn; idle spin pauses.
 let spinPaused = false;
-let frames = 0, lastFpsTime = 0, fps = 0;
+let frames = 0,
+  lastFpsTime = 0,
+  fps = 0;
 // Persisted depth index across pick list rebuilds
 let currentDepthIndex = 0;
 // Last text written to the candidate display (avoids redundant DOM writes)
 let lastCandidateText = "";
 // A complete [x,y,z] the user typed into the candidate display. Takes over the
-// preview when there is no hover candidate; cleared when the lattice size
+// preview when there is no hover candidate. Cleared when the lattice size
 // changes (coordinates may be out of bounds at the new size).
 let typedCell: { gx: number; gy: number; gz: number } | null = null;
 // The candidate resolved by the most recent frame (hover or typed). Kept so
@@ -108,7 +145,8 @@ const serverDot = document.getElementById("server-dot") as HTMLElement | null;
 // Reflect connection state in the control-panel dot.
 function updateServerDot(): void {
   if (!serverDot) return;
-  const state = config.server === null ? "off" : serverConnected ? "on" : "connecting";
+  const state =
+    config.server === null ? "off" : serverConnected ? "on" : "connecting";
   serverDot.classList.toggle("on", state === "on");
   serverDot.classList.toggle("off", state === "off");
   serverDot.title = "server: " + state;
@@ -145,8 +183,8 @@ function rebuildLocalLattice(n: number): void {
   rebuildPickList();
 }
 
-// Establish the connection (if enabled). The server is the source of truth:
-// the first snapshot it sends replaces the local lattice.
+// Establish the connection (if enabled).
+// The first snapshot the server sends replaces the local lattice.
 function connectToServer(): void {
   if (config.server === null) return;
   client = createStateClient({ base: config.server });
@@ -171,7 +209,8 @@ const insideTestS = new Float64Array(2);
 // Compute scale based on current canvas size and lattice.N
 function computeScale(): number {
   if (!canvas) return 0;
-  const w = canvas.clientWidth, h = canvas.clientHeight;
+  const w = canvas.clientWidth,
+    h = canvas.clientHeight;
   return fitScale(lattice.N, w, h, f);
 }
 
@@ -179,9 +218,10 @@ function computeScale(): number {
 function resize(): void {
   if (!canvas || !ctx) return;
   const dpr = window.devicePixelRatio || 1;
-  const w = canvas.clientWidth, h = canvas.clientHeight;
+  const w = canvas.clientWidth,
+    h = canvas.clientHeight;
   // Use CSS pixel dimensions for both canvas and context to keep coordinate system consistent
-  // DPR scaling is applied only to the internal buffer for resolution, not to the coordinate space
+  // DPR scaling is applied to the internal buffer resolution rather than the coordinate space
   canvas.width = w * dpr;
   canvas.height = h * dpr;
   // Reset transform so that drawing coordinates are interpreted as CSS pixels
@@ -204,10 +244,18 @@ updateRotation();
 
 // Rebuild pick list when needed (cursor moved, lattice changed, or projection changed)
 function rebuildPickList(): void {
-  const ray = buildRay(screenPoint, projectionCenter, scale, f, rotation, lattice.N, rayScratch);
+  const ray = buildRay(
+    screenPoint,
+    projectionCenter,
+    scale,
+    f,
+    rotation,
+    lattice.N,
+    rayScratch,
+  );
   const newPickList = createPickList(ray, lattice.N) as PickList;
-  // Restore the persisted depth index, clamped to this ray's count. The
-  // clamping is only applied to the pick list: currentDepthIndex is the
+  // Restore the persisted depth index, clamped to this ray's count.
+  // Clamping is exclusive to the pick list. currentDepthIndex is the
   // wheel-set depth and must survive count dropping to 0 (cursor outside
   // the cube) so re-entering the preview does not jump to the near surface.
   if (newPickList.count > 0) {
@@ -224,16 +272,27 @@ function isInsideProjectedCube(sx: number, sy: number): boolean {
   return isPointInNearPolygon(sx, sy);
 }
 
-function getSortedFaces(): { gx: number; gy: number; gz: number; axis: 0|1|2; side: -1|1 }[] {
+function getSortedFaces(): {
+  gx: number;
+  gy: number;
+  gz: number;
+  axis: 0 | 1 | 2;
+  side: -1 | 1;
+}[] {
   const faces = lattice.enumerateFaces();
   // Sort far-to-nearest by face center depth along view axis
-  const vx = rotation[6]!, vy = rotation[7]!, vz = rotation[8]!;
+  const vx = rotation[6]!,
+    vy = rotation[7]!,
+    vz = rotation[8]!;
   for (let i = 0; i < faces.length; i++) {
     let maxIdx = i;
     for (let j = i + 1; j < faces.length; j++) {
-      const f1 = faces[maxIdx]!, f2 = faces[j]!;
+      const f1 = faces[maxIdx]!,
+        f2 = faces[j]!;
       // compute center for f1
-      let cx1 = f1.gx!, cy1 = f1.gy!, cz1 = f1.gz!;
+      let cx1 = f1.gx!,
+        cy1 = f1.gy!,
+        cz1 = f1.gz!;
       if (f1.axis === 0) cx1 += f1.side === 1 ? 1 : 0;
       else if (f1.axis === 1) cy1 += f1.side === 1 ? 1 : 0;
       else cz1 += f1.side === 1 ? 1 : 0;
@@ -242,7 +301,9 @@ function getSortedFaces(): { gx: number; gy: number; gz: number; axis: 0|1|2; si
       if (f1.axis !== 2) cz1 += 0.5;
       const d1 = cx1 * vx + cy1 * vy + cz1 * vz;
       // compute center for f2
-      let cx2 = f2.gx!, cy2 = f2.gy!, cz2 = f2.gz!;
+      let cx2 = f2.gx!,
+        cy2 = f2.gy!,
+        cz2 = f2.gz!;
       if (f2.axis === 0) cx2 += f2.side === 1 ? 1 : 0;
       else if (f2.axis === 1) cy2 += f2.side === 1 ? 1 : 0;
       else cz2 += f2.side === 1 ? 1 : 0;
@@ -287,7 +348,7 @@ function frame(timestamp: number): void {
   // Update rotation from spin (rad/s)
   // Idle spin; paused while a candidate preview is drawn and while orbiting.
   if (!spinPaused && !orbit.orbiting) {
-    yaw += config.spin * (1/60);
+    yaw += config.spin * (1 / 60);
   }
   updateRotation();
 
@@ -311,8 +372,8 @@ function frame(timestamp: number): void {
     pickList && pickList.count > 0 && pickList.depthIndex < pickList.count
       ? getPickedCell(pickList)
       : null;
-  // The previewed candidate: the hover cell when available, otherwise the
-  // complete coordinate the user typed into the display.
+  // The previewed candidate is the hover cell when available. Fallback to
+  // coordinates the user types into the display.
   const candidate = hoverCandidate ?? typedCell;
   currentCandidate = candidate;
 
@@ -350,13 +411,13 @@ function frame(timestamp: number): void {
       pickList.depthIndex,
       pickList.count,
       fps,
-      config.server === null ? "off" : (serverConnected ? "on" : "connecting")
+      config.server === null ? "off" : serverConnected ? "on" : "connecting",
     );
   }
 
   // Update the large candidate display (bottom-left), always visible. It is the
   // editable source of the typed coordinate, so it is only overwritten when not
-  // focused (otherwise the frame loop would clobber the user's edit in progress).
+  // focused (otherwise the frame loop would destroy the user's edit in progress).
   if (candidateDisplay !== document.activeElement) {
     const candidateText = candidate
       ? `[${candidate.gx}, ${candidate.gy}, ${candidate.gz}]`
@@ -372,8 +433,8 @@ function frame(timestamp: number): void {
 }
 
 // Input handling
-// The editable fields that own their typing: the candidate display plus the
-// three slider value bubbles. Any other focused element is neutral.
+// The editable fields. Main candidate display and the
+// three slider value bubbles capture focus.
 function isEditableField(el: Element | null): el is HTMLElement {
   return (
     el === candidateDisplay ||
@@ -390,9 +451,9 @@ if (canvas) {
     // listener below).
     const active = document.activeElement;
     if (isEditableField(active)) active.blur();
-    if (orbit.orbiting || orbit.movedSinceDown) return; // orbit drags never place a cell
-    // Place the cell the preview is on: the hovered cell, or the complete
-    // coordinate typed into the display when nothing is hovered.
+    if (orbit.orbiting || orbit.movedSinceDown) return; // orbit drags should not place a cell
+    // Place the cell the preview is on at either the hovered cell or the complete
+    // coordinate typed into the display.
     const cell =
       (pickList && pickList.count > 0 && pickList.depthIndex < pickList.count
         ? getPickedCell(pickList)
@@ -401,21 +462,32 @@ if (canvas) {
     const { gx, gy, gz } = cell;
     const newState = lattice.toggle(gx, gy, gz);
     console.log(`Toggled (${gx},${gy},${gz}) → ${newState}`);
-    client?.send(newState === 1 ? { op: "place", cell: [gx, gy, gz] } : { op: "erase", cell: [gx, gy, gz] });
+    client?.send(
+      newState === 1
+        ? { op: "place", cell: [gx, gy, gz] }
+        : { op: "erase", cell: [gx, gy, gz] },
+    );
   });
 
-  canvas.addEventListener("wheel", (e) => {
-    e.preventDefault();
-    if (orbit.orbiting || !pickList || pickList.count === 0) return;
-    // Accumulate wheel travel; step one depth cell only every ~3 mouse ticks.
-    wheelAccumulator += e.deltaY;
-    if (Math.abs(wheelAccumulator) < WHEEL_STEP_THRESHOLD) return;
-    // Scroll up (deltaY < 0) = move farther, scroll down = move nearer.
-    const steps = Math.trunc(wheelAccumulator / WHEEL_STEP_THRESHOLD);
-    wheelAccumulator %= WHEEL_STEP_THRESHOLD;
-    currentDepthIndex = Math.max(0, Math.min(currentDepthIndex - steps, pickList.count - 1));
-    pickList.depthIndex = currentDepthIndex;
-  }, { passive: false });
+  canvas.addEventListener(
+    "wheel",
+    (e) => {
+      e.preventDefault();
+      if (orbit.orbiting || !pickList || pickList.count === 0) return;
+      // Accumulate wheel travel; step one depth cell only every ~3 mouse ticks.
+      wheelAccumulator += e.deltaY;
+      if (Math.abs(wheelAccumulator) < WHEEL_STEP_THRESHOLD) return;
+      // Scroll up (deltaY < 0) = move farther, scroll down = move nearer.
+      const steps = Math.trunc(wheelAccumulator / WHEEL_STEP_THRESHOLD);
+      wheelAccumulator %= WHEEL_STEP_THRESHOLD;
+      currentDepthIndex = Math.max(
+        0,
+        Math.min(currentDepthIndex - steps, pickList.count - 1),
+      );
+      pickList.depthIndex = currentDepthIndex;
+    },
+    { passive: false },
+  );
 
   canvas.addEventListener("pointerdown", (e) => {
     beginOrbit(orbit, yaw, pitch);
@@ -446,6 +518,9 @@ if (canvas) {
 // over the cube, typing "x,y,z" (digits and commas only) moves the preview to
 // that cell. A component that exceeds the lattice (>= N) is ignored, so the
 // preview jumps only when all three components are in bounds.
+//
+// A limitaton of this method. The candidate preview will not jump while the
+// cursor is actively hovering any candidates. Cursor has to exit hover first.
 //
 // Sanitize the field in place, keeping the caret at the end of the cleaned
 // value. Called on `input`, so it fires after the browser has inserted the
@@ -492,7 +567,7 @@ candidateDisplay.addEventListener("focus", () => {
 });
 
 // Leaving the field re-syncs it to the live candidate. The frame loop does not
-// write to a focused element, so this is the moment to catch up; it is done
+// write to a focused element, so this is the moment to catch up. Sync is done
 // directly (rather than via the frame loop) so an empty result clears the
 // stale typed text instead of leaving it in place.
 candidateDisplay.addEventListener("blur", () => {
@@ -526,13 +601,19 @@ nValueDisplay.addEventListener("keydown", (e) => {
 });
 
 nValueDisplay.addEventListener("blur", () => {
-  let val = Math.max(1, Math.min(64, Number(nValueDisplay.textContent) || config.N));
+  let val = Math.max(
+    1,
+    Math.min(64, Number(nValueDisplay.textContent) || config.N),
+  );
   rebuildLocalLattice(val);
   client?.send({ op: "setN", n: val });
 });
 
 nValueDisplay.addEventListener("input", () => {
-  const val = Math.max(1, Math.min(64, Number(nValueDisplay.textContent) || config.N));
+  const val = Math.max(
+    1,
+    Math.min(64, Number(nValueDisplay.textContent) || config.N),
+  );
   nSlider.value = String(val);
   // Update display but don't rebuild lattice until blur
   nValueDisplay.textContent = String(val);
@@ -541,7 +622,10 @@ nValueDisplay.addEventListener("input", () => {
 
 // Handle focal slider changes
 focalSlider.addEventListener("input", () => {
-  const val = Math.max(1, Math.min(64, Number(focalSlider.value) || config.focal));
+  const val = Math.max(
+    1,
+    Math.min(64, Number(focalSlider.value) || config.focal),
+  );
   focalSlider.value = String(val);
   focalValueDisplay.textContent = String(val);
   updateSliderTrackFill(focalSlider, val, 1, 64);
@@ -565,7 +649,10 @@ focalValueDisplay.addEventListener("keydown", (e) => {
 });
 
 focalValueDisplay.addEventListener("blur", () => {
-  let val = Math.max(1, Math.min(64, Number(focalValueDisplay.textContent) || config.focal));
+  let val = Math.max(
+    1,
+    Math.min(64, Number(focalValueDisplay.textContent) || config.focal),
+  );
   config.focal = val;
   focalSlider.value = String(val);
   focalValueDisplay.textContent = String(val);
@@ -575,7 +662,10 @@ focalValueDisplay.addEventListener("blur", () => {
 });
 
 focalValueDisplay.addEventListener("input", () => {
-  const val = Math.max(1, Math.min(64, Number(focalValueDisplay.textContent) || config.focal));
+  const val = Math.max(
+    1,
+    Math.min(64, Number(focalValueDisplay.textContent) || config.focal),
+  );
   focalSlider.value = String(val);
   focalValueDisplay.textContent = String(val);
   updateSliderTrackFill(focalSlider, Number(val) || config.focal, 1, 64);
@@ -583,14 +673,20 @@ focalValueDisplay.addEventListener("input", () => {
 
 // Handle spin slider changes
 spinSlider.addEventListener("input", () => {
-  const val = Math.max(0.001, Math.min(0.25, Number(spinSlider.value) || config.spin));
+  const val = Math.max(
+    0.001,
+    Math.min(0.25, Number(spinSlider.value) || config.spin),
+  );
   spinSlider.value = String(val);
   spinValueDisplay.textContent = String(val);
   updateSliderTrackFill(spinSlider, val, 0.001, 0.25);
 });
 
 spinSlider.addEventListener("change", () => {
-  const val = Math.max(0.001, Math.min(0.25, Number(spinSlider.value) || config.spin));
+  const val = Math.max(
+    0.001,
+    Math.min(0.25, Number(spinSlider.value) || config.spin),
+  );
   config.spin = val;
   spinValueDisplay.textContent = String(val);
   updateSliderTrackFill(spinSlider, val, 0.001, 0.25);
@@ -604,14 +700,20 @@ spinValueDisplay.addEventListener("keydown", (e) => {
 });
 
 spinValueDisplay.addEventListener("blur", () => {
-  let val = Math.max(0.001, Math.min(0.25, Number(spinValueDisplay.textContent) || config.spin));
+  let val = Math.max(
+    0.001,
+    Math.min(0.25, Number(spinValueDisplay.textContent) || config.spin),
+  );
   config.spin = val;
   spinSlider.value = String(val);
   spinValueDisplay.textContent = String(val);
 });
 
 spinValueDisplay.addEventListener("input", () => {
-  const val = Math.max(0.001, Math.min(0.25, Number(spinValueDisplay.textContent) || config.spin));
+  const val = Math.max(
+    0.001,
+    Math.min(0.25, Number(spinValueDisplay.textContent) || config.spin),
+  );
   spinSlider.value = String(val);
   spinValueDisplay.textContent = String(val);
   updateSliderTrackFill(spinSlider, Number(val) || config.spin, 0.001, 0.25);
@@ -652,10 +754,9 @@ resetButton.addEventListener("click", () => {
   client?.send({ op: "setN", n: defaults.N });
 });
 
-// Steer stray number keystrokes to the candidate field: a digit pressed while
-// no editable field is focused focuses the candidate display so the digit
-// lands there. The first digit grabs focus; subsequent digits and commas then
-// go to the field normally. No preventDefault: the character is wanted.
+// Stray number keystrokes fill the candidate field.  The first digit grabs focus
+// provided no editable field is already selected. Subsequent digits and commas then
+// go to the field normally. Hence, no preventDefault.
 window.addEventListener("keydown", (e) => {
   if (!/^[0-9]$/.test(e.key)) return;
   if (isEditableField(document.activeElement)) return;
@@ -678,7 +779,10 @@ window.addEventListener("keydown", (e) => {
 });
 
 // Position label at the current slider value along its track
-function updateSliderLabelPosition(slider: HTMLInputElement, label: HTMLElement): void {
+function updateSliderLabelPosition(
+  slider: HTMLInputElement,
+  label: HTMLElement,
+): void {
   const min = Number(slider.min);
   const max = Number(slider.max);
   const val = Number(slider.value);
@@ -693,7 +797,12 @@ function updateSliderLabelPosition(slider: HTMLInputElement, label: HTMLElement)
 }
 
 // Update the track fill gradient based on current value
-function updateSliderTrackFill(slider: HTMLInputElement, value: number, min: number, max: number): void {
+function updateSliderTrackFill(
+  slider: HTMLInputElement,
+  value: number,
+  min: number,
+  max: number,
+): void {
   const percentage = ((value - min) / (max - min)) * 100;
   slider.style.setProperty("--track-fill", `${percentage}%`);
   // Also update the label position
@@ -703,6 +812,5 @@ function updateSliderTrackFill(slider: HTMLInputElement, value: number, min: num
     updateSliderLabelPosition(slider, label);
   }
 }
-
 
 requestAnimationFrame(frame);

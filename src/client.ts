@@ -17,7 +17,7 @@ import {
 // --- SSE parsing (incremental, cross-chunk safe) ---
 
 export interface SseParser {
-  // Feed raw bytes; returns any complete, valid StateMessages decoded so far.
+  // Feed raw bytes, return any complete & valid StateMessages decoded so far.
   feed(chunk: Uint8Array): StateMessage[];
 }
 
@@ -58,13 +58,12 @@ function parseBlock(block: string): StateMessage | null {
 
 // --- transport ---
 
-// The seam between the client logic and the network. Tests inject a fake;
-// the default uses fetch.
+// The seam between the client logic and the network. Uses 'fetch'.
 export interface ClientTransport {
   sendOp(base: string, op: ClientOp): Promise<void>;
   // Open the state stream. Call `onOpen` once the connection is established,
   // then push raw chunks as they arrive. Resolve when the stream ends
-  // normally; reject on error or abort.
+  // normally. Reject on error or abort.
   openStream(
     base: string,
     signal: AbortSignal,
@@ -82,7 +81,12 @@ function defaultTransport(): ClientTransport {
         body: encodeOp(op),
       });
     },
-    async openStream(base: string, signal: AbortSignal, push, onOpen): Promise<void> {
+    async openStream(
+      base: string,
+      signal: AbortSignal,
+      push,
+      onOpen,
+    ): Promise<void> {
       const res = await fetch(base + "/stream", { signal });
       if (!res.ok || res.body === null) {
         throw new Error("stream unavailable: " + res.status);
@@ -167,7 +171,7 @@ export function createStateClient(opts: CreateClientOptions): StateClient {
         },
       );
     } catch {
-      // network error or abort; handled in finally
+      // network error or abort; handled in `finally`
     } finally {
       if (abort === controller) {
         abort = null;
@@ -198,7 +202,7 @@ export function createStateClient(opts: CreateClientOptions): StateClient {
     },
     send(op: ClientOp): void {
       void transport.sendOp(base, op).catch(() => {
-        // Server offline; the reconnect will resync from the server's truth.
+        // Server offline. A reconnect will resync from the server's truth.
       });
     },
     onState(fn: (m: StateMessage) => void): () => void {
