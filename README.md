@@ -34,6 +34,7 @@ The browser should then open automatically to `https://localhost:5173`.
 - The second dropdown in the top left menu changes the field of view, narrowing or widening viewing angles of the cube.
 - The third dropdown in the top left menu changes the cube spin rate when idle.
 - Clicking the _debug_ button displays statistic information at the top right.
+- Clicking _back_ or _forward_ steps through the history of placed and removed cubes.
 - Clicking _reset_ returns all lattice and navigation settings to the default.
 
 ### Server

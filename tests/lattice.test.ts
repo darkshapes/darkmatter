@@ -32,6 +32,20 @@ test("toggle flips state; toggle twice restores", () => {
   strictEqual(lat.toggle(0, 0, 0), 1);
 });
 
+test("travel steps back and forward; a new toggle drops the forward history", () => {
+  const lat = createLattice(16);
+  strictEqual(lat.travel(-1), null);
+  lat.toggle(0, 0, 0);
+  lat.toggle(1, 0, 0);
+  strictEqual(lat.travel(-1)?.state, 0);
+  strictEqual(lat.occupied[lat.encode(1, 0, 0)], 0);
+  strictEqual(lat.travel(1)?.state, 1);
+  strictEqual(lat.travel(1), null);
+  lat.travel(-1);
+  lat.toggle(2, 0, 0);
+  strictEqual(lat.travel(1), null);
+});
+
 test("out-of-bounds neighbour yields a face", () => {
   const lat = createLattice(16);
   lat.toggle(0, 0, 0);
