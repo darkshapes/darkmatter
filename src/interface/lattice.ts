@@ -1,12 +1,18 @@
 export type Axis = 0 | 1 | 2;
 export type Side = -1 | 1;
 
+export interface Edit {
+  cell: [number, number, number];
+  state: 0 | 1;
+}
+
 export interface Lattice {
   readonly N: number;
   readonly occupied: Uint8Array;
   encode: (gx: number, gy: number, gz: number) => number;
   decode: (i: number) => { gx: number; gy: number; gz: number };
   toggle: (gx: number, gy: number, gz: number) => 0 | 1;
+  travel: (dir: -1 | 1) => Edit | null;
   inBounds: (gx: number, gy: number, gz: number) => boolean;
   hasNeighbourFace: (gx: number, gy: number, gz: number, axis: Axis, side: Side) => boolean;
   enumerateFaces: () => { gx: number; gy: number; gz: number; axis: Axis; side: Side }[];
@@ -16,6 +22,8 @@ export function createLattice(N: number): Lattice {
   let size = N | 0;
   if (size < 1) size = 1;
   const occupied = new Uint8Array(size * size * size);
+  const history: Edit[] = [];
+  let step = 0;
 
   function encode(gx: number, gy: number, gz: number): number {
     return (gz * size + gy) * size + gx;
@@ -37,7 +45,18 @@ export function createLattice(N: number): Lattice {
     const current = occupied[i] ?? 0;
     const next = current ? 0 : 1;
     occupied[i] = next;
+    history.splice(step++, Infinity, { cell: [gx, gy, gz], state: next });
     return next;
+  }
+
+  // Step back (-1) or forward (1) through the toggle history; null at either end.
+  function travel(dir: -1 | 1): Edit | null {
+    const edit = history[dir < 0 ? step - 1 : step];
+    if (!edit) return null;
+    step += dir;
+    const state = dir < 0 ? (edit.state ? 0 : 1) : edit.state;
+    occupied[encode(...edit.cell)] = state;
+    return { cell: edit.cell, state };
   }
 
   function hasNeighbourFace(gx: number, gy: number, gz: number, axis: Axis, side: Side): boolean {
@@ -67,5 +86,5 @@ export function createLattice(N: number): Lattice {
     return faces;
   }
 
-  return { N: size, occupied, encode, decode, toggle, inBounds, hasNeighbourFace, enumerateFaces };
+  return { N: size, occupied, encode, decode, toggle, travel, inBounds, hasNeighbourFace, enumerateFaces };
 }

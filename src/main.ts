@@ -50,6 +50,8 @@ const focalValueDisplay = document.getElementById("focal-value-display") as HTML
 const spinSlider = document.getElementById("spin") as HTMLInputElement;
 const spinValueDisplay = document.getElementById("spin-value-display") as HTMLSpanElement;
 const debugCheckbox = document.getElementById("debug") as HTMLInputElement;
+const backButton = document.getElementById("back") as HTMLButtonElement;
+const forwardButton = document.getElementById("forward") as HTMLButtonElement;
 const resetButton = document.getElementById("reset") as HTMLButtonElement;
 
 // Initialize controls from config
@@ -621,6 +623,14 @@ debugCheckbox.addEventListener("change", () => {
   config.debug = debugCheckbox.checked;
   overlay.hidden = !config.debug;
 });
+
+// Step through the toggle history and sync the changed cell.
+function travel(dir: -1 | 1): void {
+  const edit = lattice.travel(dir);
+  if (edit) client?.send({ op: edit.state ? "place" : "erase", cell: edit.cell });
+}
+backButton.addEventListener("click", () => travel(-1));
+forwardButton.addEventListener("click", () => travel(1));
 
 resetButton.addEventListener("click", () => {
   // Reset sliders to their default values
