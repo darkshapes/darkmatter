@@ -1,4 +1,5 @@
-import { createLattice } from "./interface/lattice.ts";
+import { createLattice, type Edit } from "./interface/lattice.ts";
+import { keys } from "./config.ts";
 import { buildRotation, project, unproject, fitScale, clampFocal } from "./projection.ts";
 import { buildRay, createPickList, setDepthIndex, resetDepthIndex, getPickedCell } from "./pick.ts";
 import type { PickList } from "./pick.ts";
@@ -50,8 +51,8 @@ const focalValueDisplay = document.getElementById("focal-value-display") as HTML
 const spinSlider = document.getElementById("spin") as HTMLInputElement;
 const spinValueDisplay = document.getElementById("spin-value-display") as HTMLSpanElement;
 const debugCheckbox = document.getElementById("debug") as HTMLInputElement;
-const backButton = document.getElementById("back") as HTMLButtonElement;
-const forwardButton = document.getElementById("forward") as HTMLButtonElement;
+const undoButton = document.getElementById("undo") as HTMLButtonElement;
+const redoButton = document.getElementById("redo") as HTMLButtonElement;
 const resetButton = document.getElementById("reset") as HTMLButtonElement;
 
 // Initialize controls from config
@@ -624,13 +625,21 @@ debugCheckbox.addEventListener("change", () => {
   overlay.hidden = !config.debug;
 });
 
-// Step through the toggle history and sync the changed cell.
-function travel(dir: -1 | 1): void {
-  const edit = lattice.travel(dir);
+// Sync the cell changed by an undo or redo.
+function sendEdit(edit: Edit | null): void {
   if (edit) client?.send({ op: edit.state ? "place" : "erase", cell: edit.cell });
 }
-backButton.addEventListener("click", () => travel(-1));
-forwardButton.addEventListener("click", () => travel(1));
+undoButton.addEventListener("click", () => sendEdit(lattice.undo()));
+redoButton.addEventListener("click", () => sendEdit(lattice.redo()));
+
+// Undo/redo keys (see src/config.ts). Ignored with ctrl/meta/alt held (browser
+// zoom) and while typing in an editable field.
+window.addEventListener("keydown", (e) => {
+  if (e.ctrlKey || e.metaKey || e.altKey || isEditableField(document.activeElement)) return;
+  if (e.key !== keys.undo && e.key !== keys.redo) return;
+  e.preventDefault();
+  sendEdit(e.key === keys.undo ? lattice.undo() : lattice.redo());
+});
 
 resetButton.addEventListener("click", () => {
   // Reset sliders to their default values

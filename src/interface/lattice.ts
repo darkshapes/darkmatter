@@ -12,7 +12,8 @@ export interface Lattice {
   encode: (gx: number, gy: number, gz: number) => number;
   decode: (i: number) => { gx: number; gy: number; gz: number };
   toggle: (gx: number, gy: number, gz: number) => 0 | 1;
-  travel: (dir: -1 | 1) => Edit | null;
+  undo: () => Edit | null;
+  redo: () => Edit | null;
   inBounds: (gx: number, gy: number, gz: number) => boolean;
   hasNeighbourFace: (gx: number, gy: number, gz: number, axis: Axis, side: Side) => boolean;
   enumerateFaces: () => { gx: number; gy: number; gz: number; axis: Axis; side: Side }[];
@@ -59,6 +60,9 @@ export function createLattice(N: number): Lattice {
     return { cell: edit.cell, state };
   }
 
+  const undo = () => travel(-1);
+  const redo = () => travel(1);
+
   function hasNeighbourFace(gx: number, gy: number, gz: number, axis: Axis, side: Side): boolean {
     let nx = gx, ny = gy, nz = gz;
     if (axis === 0) nx += side;
@@ -86,5 +90,5 @@ export function createLattice(N: number): Lattice {
     return faces;
   }
 
-  return { N: size, occupied, encode, decode, toggle, travel, inBounds, hasNeighbourFace, enumerateFaces };
+  return { N: size, occupied, encode, decode, toggle, undo, redo, inBounds, hasNeighbourFace, enumerateFaces };
 }
