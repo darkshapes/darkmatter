@@ -1,5 +1,5 @@
 import { createLattice, type Edit } from "./interface/lattice.ts";
-import { keys } from "./config.ts";
+import { keysFor, shortcut } from "./interface/shortcut.ts";
 import { buildRotation, project, unproject, fitScale, clampFocal } from "./projection.ts";
 import { buildRay, createPickList, setDepthIndex, resetDepthIndex, getPickedCell } from "./pick.ts";
 import type { PickList } from "./pick.ts";
@@ -632,13 +632,15 @@ function sendEdit(edit: Edit | null): void {
 undoButton.addEventListener("click", () => sendEdit(lattice.undo()));
 redoButton.addEventListener("click", () => sendEdit(lattice.redo()));
 
-// Undo/redo keys (see src/config.ts). Ignored with ctrl/meta/alt held (browser
-// zoom) and while typing in an editable field.
+// Undo/redo keys (see src/config.ts). Ignored while typing in an editable field,
+// where they undo the typing instead.
+const keys = keysFor(navigator.platform);
 window.addEventListener("keydown", (e) => {
-  if (e.ctrlKey || e.metaKey || e.altKey || isEditableField(document.activeElement)) return;
-  if (e.key !== keys.undo && e.key !== keys.redo) return;
+  if (isEditableField(document.activeElement)) return;
+  const pressed = shortcut(e);
+  if (pressed !== keys.undo && pressed !== keys.redo) return;
   e.preventDefault();
-  sendEdit(e.key === keys.undo ? lattice.undo() : lattice.redo());
+  sendEdit(pressed === keys.undo ? lattice.undo() : lattice.redo());
 });
 
 resetButton.addEventListener("click", () => {
